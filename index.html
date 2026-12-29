@@ -1,0 +1,280 @@
+<!doctype html>
+<html lang="id">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
+<title>Lab Vektor</title>
+<meta name="claude:search" content="Simulasi fisika vektor 2D interaktif berbahasa Indonesia. Seret panah atau ketik koordinat untuk mempelajari penjumlahan, pengurangan, komponen, perkalian skalar, hukum II Newton, dan gerak parabola. Tampilan gelap bergaya laboratorium dengan grid koordinat.">
+<style>
+:root{box-sizing:border-box;color-scheme:dark;--bg:#080a1c;--card:#1a1c2d;--btn:#182134;--hover:#2b3c5c;--acc:#40e0d0;--text:#fff;--mute:#a4a4b4;padding-top:env(safe-area-inset-top,0px);padding-bottom:env(safe-area-inset-bottom,0px)}
+*{box-sizing:inherit;margin:0}
+html,body{height:100%;background:var(--bg);color:var(--text);font:600 13px/1.5 "Segoe UI",system-ui,sans-serif}
+html{scroll-padding-top:env(safe-area-inset-top,0px)}
+main{display:grid;height:100%;grid-template:"side tabs" auto "side stage" 1fr "side acts" auto/340px minmax(0,1fr)}
+aside{grid-area:side;overflow:auto;padding:14px;border-right:2px solid var(--acc)}
+h1{font-size:30px;line-height:1.2;color:var(--acc)}
+.card{background:var(--card);border-radius:14px;border-left:5px solid;padding:8px 14px;margin-top:8px}
+.card b{font-size:15px}
+nav{grid-area:tabs;display:grid;grid-template-columns:repeat(6,1fr);gap:6px;padding:10px}
+.stage{grid-area:stage;position:relative;min-height:0}
+canvas{position:absolute;inset:0;width:100%;height:100%;touch-action:none;cursor:crosshair}
+.zoom{position:absolute;right:10px;top:10px;display:grid;gap:6px}
+.zoom button{width:38px}
+#kbox{position:absolute;left:10%;right:10%;bottom:8px;display:flex;gap:12px;align-items:center;color:orange;font-size:17px}
+#kbox[hidden]{display:none}
+#k{flex:1;accent-color:orange}
+#acts{grid-area:acts;display:flex;flex-wrap:wrap;gap:6px;padding:10px}
+#acts button{flex:1 0 100px}
+button{font:inherit;color:var(--text);background:var(--btn);border:1px solid #40e0d040;border-radius:12px;min-height:38px;padding:4px 6px;cursor:pointer}
+button:hover{background:var(--hover)}
+button.on{background:var(--acc);color:#08141e}
+button:focus-visible,input:focus-visible{outline:2px solid #fff;outline-offset:1px}
+dialog{margin:auto;width:min(460px,94vw);background:var(--btn);color:var(--text);border:1px solid var(--acc);border-radius:18px;padding:22px}
+dialog::backdrop{background:#0009}
+h2{font-size:17px;color:var(--acc);margin-bottom:12px}
+.fields{display:grid;grid-template-columns:1fr 1fr;gap:10px}
+label{display:flex;gap:8px;align-items:center}
+label span{width:28px}
+input[type=text]{width:100%;min-width:0;font:inherit;font-size:16px;background:#0e1422;color:#fff;border:1px solid var(--hover);border-radius:6px;padding:6px 10px}
+.row{display:flex;gap:10px;margin-top:14px}
+.row button{flex:1}
+#err{color:#ff6464;min-height:20px;margin-top:8px}
+#help p{margin-bottom:8px}
+@media(max-width:760px){
+html,body{height:auto}
+main{display:flex;flex-direction:column;height:auto}
+nav{grid-template-columns:repeat(3,1fr)}
+.stage{height:62vh}
+aside{border-right:0;border-top:2px solid var(--acc)}
+}
+</style>
+</head>
+<body>
+<main>
+<aside><h1>Lab Vektor</h1><p>Simulasi fisika 2D interaktif</p><div id="cards"></div></aside>
+<nav id="tabs"></nav>
+<div class="stage">
+<canvas id="cv" aria-label="Bidang koordinat simulasi vektor"></canvas>
+<div class="zoom"><button id="zin" aria-label="Perbesar">+</button><button id="zout" aria-label="Perkecil">−</button></div>
+<div id="kbox" hidden><input type="range" id="k" min="-3" max="3" step="0.01" aria-label="Skalar k"><span id="kv"></span></div>
+</div>
+<div id="acts"></div>
+</main>
+<dialog id="input">
+<h2>Input koordinat vektor</h2>
+<div class="fields" id="fields"></div>
+<p id="err"></p>
+<div class="row"><button class="on" id="apply">Terapkan</button><button id="closeIn">Tutup</button></div>
+</dialog>
+<dialog id="help">
+<h2>Bantuan</h2>
+<p>Seret ujung panah untuk mengubah vektor. Tahan Shift saat menyeret agar menempel ke grid.</p>
+<p>Keyboard: WASD menggerakkan A, tombol panah menggerakkan B, IJKL menggerakkan C.</p>
+<p>1–6: mode. T: vektor C. M: metode jajar genjang/poligon. N: input angka. + / −: ubah k.</p>
+<p>F1–F3: contoh kasus. R: reset. Spasi: tembak (mode parabola). Scroll: zoom.</p>
+<div class="row"><button id="closeHelp">Tutup</button></div>
+</dialog>
+<script>
+const $=id=>document.getElementById(id),cv=$('cv'),g=cv.getContext('2d');
+const V=(x=0,y=0)=>({x,y}),add=(a,b)=>V(a.x+b.x,a.y+b.y),mul=(a,k)=>V(a.x*k,a.y*k),sub=(a,b)=>add(a,mul(b,-1));
+const len=v=>Math.hypot(v.x,v.y),ang=v=>Math.atan2(v.y,v.x),clamp=(v,l,h)=>Math.max(l,Math.min(h,v));
+const RED='#ff5555',BLUE='#46a0ff',PURPLE='#c86eff',GREEN='#3ceb82',YELLOW='#ffd23c',LILAC='#be78ff';
+const MASS=2,GRAV=9.8;
+let a,b,c,k,mode=1,para=true,useC=false,zoom=0,pos,vel,trail,launched,ptime,ppos,pvel,ptrail;
+let W=0,H=0,S=42,ox=0,oy=0,t=0,last=performance.now(),drag=null,mouse=V(-99,-99),lastCards='';
+const held=new Set();
+
+const v0=()=>V(Math.max(1,Math.abs(a.x))*2.2,Math.max(2,Math.abs(a.y))*2.5);
+const total=()=>useC?add(add(a,b),c):add(a,b);
+function resetObj(){pos=V();vel=V();trail=[]}
+function resetProj(){launched=false;ptime=0;ppos=V(-8,0);pvel=v0();ptrail=[]}
+function resetAll(){a=V(4,3);b=V(-2,4);c=V(3,-2);k=1.5;zoom=0;resetObj();resetProj()}
+function preset(n){useC=false;[a,b]=[[V(4,3),V(-4,-3)],[V(4,0),V(0,3)],[V(3,2),V(6,4)]][n-1];resetObj();ui()}
+function setMode(m){mode=m;if(m==5)resetObj();if(m==6)resetProj();ui()}
+function shoot(){const was=launched;resetProj();launched=!was;ui()}
+function toggleC(){useC=!useC;ui()}
+function togglePara(){para=!para;ui()}
+
+function btn(parent,label,fn,on){const e=document.createElement('button');e.textContent=label;if(on)e.className='on';e.onclick=()=>{fn();e.blur()};parent.append(e)}
+function ui(){
+  const tabs=$('tabs'),acts=$('acts');tabs.textContent='';acts.textContent='';
+  ['Tambah','Kurang','Komponen','Skalar','Newton','Parabola'].forEach((s,i)=>btn(tabs,(i+1)+' '+s,()=>setMode(i+1),mode==i+1));
+  if(mode==6)btn(acts,launched?'Ulangi':'Tembak!',shoot,true);
+  btn(acts,'Input angka',openInput);btn(acts,'Vektor C',toggleC,useC);
+  btn(acts,para?'Jajar genjang':'Poligon',togglePara);
+  ['Setimbang','Tegak lurus','Sejajar'].forEach((s,i)=>btn(acts,s,()=>preset(i+1)));
+  btn(acts,'Reset',()=>{resetAll();ui()});btn(acts,'Bantuan',()=>$('help').showModal());
+  $('kbox').hidden=mode!=4;
+}
+
+const names=['AX','AY','BX','BY','CX','CY','K'];
+names.forEach(n=>{const l=document.createElement('label');l.innerHTML=`<span>${n}</span><input type="text" id="f${n}" maxlength="8" inputmode="text">`;$('fields').append(l)});
+function openInput(){[a.x,a.y,b.x,b.y,c.x,c.y,k].forEach((v,i)=>$('f'+names[i]).value=+v.toFixed(2));$('err').textContent='';held.clear();$('input').showModal()}
+function apply(){
+  const v=names.map(n=>Number($('f'+n).value.trim().replace(',','.')||0));
+  if(!v.every(Number.isFinite)){$('err').textContent='Format angka tidak valid. Contoh yang benar: -2,5';return}
+  const p=i=>V(clamp(v[i],-16,16),clamp(v[i+1],-11,11));
+  a=p(0);b=p(2);c=p(4);k=clamp(v[6],-3,3);resetObj();resetProj();$('input').close();ui();
+}
+$('apply').onclick=apply;
+$('fields').onkeydown=e=>{if(e.key=='Enter')apply()};
+$('closeIn').onclick=()=>$('input').close();
+$('closeHelp').onclick=()=>$('help').close();
+$('k').oninput=e=>k=+e.target.value;
+const doZoom=s=>zoom=clamp(zoom+s,-5,10);
+$('zin').onclick=()=>doZoom(1);$('zout').onclick=()=>doZoom(-1);
+cv.addEventListener('wheel',e=>{e.preventDefault();doZoom(e.deltaY<0?1:-1)},{passive:false});
+
+addEventListener('keydown',e=>{
+  if($('input').open||$('help').open||e.ctrlKey||e.metaKey||e.altKey)return;
+  const key=e.key.toLowerCase();
+  if(key.startsWith('arrow')||/^f[123]$/.test(key)||(key==' '&&mode==6))e.preventDefault();
+  held.add(key);
+  if(e.repeat)return;
+  if(/^[1-6]$/.test(key))setMode(+key);
+  else if(key=='m')togglePara();
+  else if(key=='t')toggleC();
+  else if(key=='h')$('help').showModal();
+  else if(key=='n'){e.preventDefault();openInput()}
+  else if(/^f[123]$/.test(key))preset(+key[1]);
+  else if(key=='r'){resetAll();ui()}
+  else if(key==' '&&mode==6)shoot();
+});
+addEventListener('keyup',e=>held.delete(e.key.toLowerCase()));
+addEventListener('blur',()=>held.clear());
+
+const scr=v=>V(ox+v.x*S,oy-v.y*S);
+const at=e=>{const r=cv.getBoundingClientRect();return V(e.clientX-r.left,e.clientY-r.top)};
+function move(e){
+  mouse=at(e);
+  if(!drag)return;
+  let x=(mouse.x-ox)/S,y=(oy-mouse.y)/S;
+  if(e.shiftKey){x=Math.round(x*2)/2;y=Math.round(y*2)/2}
+  const v=V(clamp(x,-16,16),clamp(y,-11,11));
+  if(drag=='a')a=v;else if(drag=='b')b=v;else c=v;
+}
+cv.onpointerdown=e=>{
+  const p=at(e),list={a,b};if(useC)list.c=c;
+  drag=Object.keys(list).find(n=>len(sub(scr(list[n]),p))<=24)||null;
+  cv.setPointerCapture(e.pointerId);move(e);
+};
+cv.onpointermove=move;
+cv.onpointerup=cv.onpointercancel=()=>{drag=null;mouse=V(-99,-99)};
+
+function update(dt){
+  if(!$('input').open){
+    if(held.has('+')||held.has('='))k=Math.min(3,k+dt);
+    if(held.has('-'))k=Math.max(-3,k-dt);
+    const step=(v,u,d,l,r)=>add(v,mul(V(held.has(r)-held.has(l),held.has(u)-held.has(d)),3.5*dt));
+    a=step(a,'w','s','a','d');b=step(b,'arrowup','arrowdown','arrowleft','arrowright');
+    if(useC)c=step(c,'i','k','j','l');
+  }
+  if(mode==5){ // Hukum II Newton: a = F / m
+    vel=add(vel,mul(total(),dt/MASS));pos=add(pos,mul(vel,dt));
+    if(Math.abs(pos.x)>12){pos.x=Math.sign(pos.x)*12;vel.x*=-.7}
+    if(Math.abs(pos.y)>8.5){pos.y=Math.sign(pos.y)*8.5;vel.y*=-.7}
+    trail.push(V(pos.x,pos.y));if(trail.length>220)trail.shift();
+  }
+  if(mode==6&&launched){ // GLB di sumbu X, GLBB di sumbu Y
+    ptime+=dt;pvel=add(pvel,V(0,-GRAV*dt));ppos=add(ppos,mul(pvel,dt));ptrail.push(V(ppos.x,ppos.y));
+    if(ppos.y<=0&&ptime>.1){ppos.y=0;launched=false;ui()}
+  }
+}
+
+function line(p,q,col,w=1,alpha=1,dash=[]){g.globalAlpha=alpha;g.strokeStyle=col;g.lineWidth=w;g.setLineDash(dash);g.beginPath();g.moveTo(p.x,p.y);g.lineTo(q.x,q.y);g.stroke();g.setLineDash([]);g.globalAlpha=1}
+const dash=(p,q,col)=>line(p,q,col,2,.7,[8,6]);
+function dot(p,r,col,alpha=1){g.globalAlpha=alpha;g.fillStyle=col;g.beginPath();g.arc(p.x,p.y,r,0,7);g.fill();g.globalAlpha=1}
+function text(s,x,y,col='#fff',size=12,align='left'){g.fillStyle=col;g.font=`bold ${size}px "Segoe UI",system-ui,sans-serif`;g.textAlign=align;g.textBaseline='middle';g.fillText(s,x,y)}
+function tag(s,x,y,col){g.font='bold 12px "Segoe UI",system-ui,sans-serif';const w=g.measureText(s).width+18;x=clamp(x,2,W-w-2);y=clamp(y,2,H-26);g.fillStyle='#0a0e22';g.strokeStyle=col;g.lineWidth=1;g.beginPath();g.rect(x,y,w,24);g.fill();g.stroke();text(s,x+w/2,y+12,'#fff',12,'center')}
+function arrow(p,q,col,w,label,alpha=1){
+  const d=len(sub(q,p));
+  if(d>4){
+    const u=mul(sub(q,p),1/d),n=V(-u.y,u.x),neck=sub(q,mul(u,Math.min(18,d)));
+    line(p,neck,col,w*2.5,.3*alpha);line(p,neck,col,w+1,alpha);
+    g.globalAlpha=alpha;g.fillStyle=col;g.beginPath();g.moveTo(q.x,q.y);
+    for(const s of[9,-9]){const e=add(sub(q,mul(u,20)),mul(n,s));g.lineTo(e.x,e.y)}
+    g.fill();g.globalAlpha=1;
+    for(let i=0;i<3;i++)dot(add(p,mul(sub(neck,p),(t*.6+i/3)%1)),2.5,'#ddd');
+  }
+  tag(label,q.x+10,q.y-28,col);
+}
+function handle(v,col,id){
+  const p=scr(v),over=drag==id||len(sub(p,mouse))<=20;
+  dot(p,over?20:13+2*Math.sin(t*3),col,.3);dot(p,over?10:7,col);dot(p,3,'#fff');
+  if(over)tag(`(${v.x.toFixed(2)}, ${v.y.toFixed(2)})`,p.x+16,p.y+12,col);
+}
+function path(pts,col,fade){for(let i=0;i<pts.length-1;i++)line(scr(pts[i]),scr(pts[i+1]),col,2.5,fade?(i+1)/pts.length:.8)}
+
+function background(){
+  const gr=g.createLinearGradient(0,0,0,H);gr.addColorStop(0,'#040c1e');gr.addColorStop(1,'#221448');g.fillStyle=gr;g.fillRect(0,0,W,H);
+  for(let i=0;i<90;i++)dot(V((i*193.7+t*(4+i%7))%W,(i*89.3)%H),1+i%3*.5,'#fff',.25+.2*Math.sin(t*2+i));
+  for(let n=-60;n<=60;n++){
+    const col=n?'#6e8cff':'#40e0d0',al=n?(n%2?.08:.2):.8,x=ox+n*S,y=oy-n*S;
+    if(x>0&&x<W){line(V(x,0),V(x,H),col,n?1:2,al);if(n&&n%2==0)text(n,x,oy+14,'#8c8c96',11,'center')}
+    if(y>0&&y<H){line(V(0,y),V(W,y),col,n?1:2,al);if(n&&n%2==0)text(n,ox+8,y,'#8c8c96',11)}
+  }
+  const f=(t*.4)%1;g.globalAlpha=1-f;g.strokeStyle='#40e0d0';g.lineWidth=2;g.beginPath();g.arc(ox,oy,f*320,0,7);g.stroke();g.globalAlpha=1;
+}
+function arc(r,from,to,col){const d=Math.atan2(Math.sin(to-from),Math.cos(to-from));g.strokeStyle=col;g.lineWidth=2;g.beginPath();g.arc(ox,oy,r,-from,-to,d>0);g.stroke()}
+function scene(){
+  const o=V(ox,oy),sa=scr(a),sb=scr(b),sc=scr(c);
+  if(mode<=4){arc(38,ang(a),ang(b),'#ffdc5a');arc(24,0,ang(a),'#ff6464')}
+  if(mode==1){
+    const r=scr(total());
+    if(para&&!useC){dash(sa,r,BLUE);dash(sb,r,RED);arrow(o,sb,BLUE,3.5,'B')}
+    else{const ab=scr(add(a,b));arrow(sa,ab,BLUE,3.5,'B');if(useC){arrow(o,sc,PURPLE,2,'C',.5);arrow(ab,r,PURPLE,3.5,'C')}}
+    arrow(o,sa,RED,3.5,'A');arrow(o,r,GREEN,4.5,useC?'R = A + B + C':'R = A + B');
+  }else if(mode==2){
+    const neg=scr(mul(b,-1)),d=scr(sub(a,b));
+    arrow(o,sb,BLUE,2.5,'B',.5);arrow(o,neg,LILAC,3.2,'-B');dash(sa,d,LILAC);dash(neg,d,RED);
+    arrow(o,sa,RED,3.5,'A');arrow(o,d,YELLOW,4.5,'D = A - B');
+  }else if(mode==3){
+    for(const[v,tip,col,n]of[[a,sa,'#ff9696','A'],[b,sb,'#96d2ff','B']])
+      for(const[part,axis]of[[V(v.x,0),'X'],[V(0,v.y),'Y']]){const p=scr(part);dash(tip,p,col);arrow(o,p,col,3,n+axis)}
+    arrow(o,sa,RED,4,'A');arrow(o,sb,BLUE,4,'B');
+  }else if(mode==4){
+    const l=len(a),u=l>.0001?mul(a,1/l):V();
+    arrow(o,scr(mul(a,k)),'#ffbe32',4.5,`K*A (${k.toFixed(1)}A)`);arrow(o,sa,RED,3,'A',.75);arrow(o,scr(u),'#50ffdc',4,'U (satuan)');
+  }else if(mode==5){
+    path(trail,'#50e6a0',true);
+    const p=scr(pos),forces=[[a,RED,3,'F1'],[b,BLUE,3,'F2']];
+    g.fillStyle='#f0f5ff';g.fillRect(p.x-15,p.y-15,30,30);
+    if(useC)forces.push([c,PURPLE,3,'F3']);
+    forces.push([total(),GREEN,4,'F total']);
+    for(const[f,col,w,n]of forces)arrow(p,V(p.x+f.x*S*.45,p.y-f.y*S*.45),col,w,n);
+  }else{
+    line(V(0,oy),V(W,oy),'#6ec878',3);path(ptrail,'#ffd25a');
+    const v=launched?pvel:v0(),p=scr(ppos),s=S*.22,vx=V(p.x+v.x*s,p.y),vy=V(p.x,p.y-v.y*s),end=V(vx.x,vy.y);
+    g.fillStyle='orange';g.fillRect(p.x-10,p.y-10,20,20);
+    dash(end,vx,'#78c8ff');dash(end,vy,'#ff7878');arrow(p,vx,'#50b4ff',3,'VX');arrow(p,vy,'#ff6464',3,'VY');arrow(p,end,GREEN,4,'V');
+  }
+  if(mode!=6){handle(a,'#ff7878','a');handle(b,'#78beff','b');if(useC)handle(c,'#d282ff','c')}
+}
+
+function panel(){
+  const pr=v=>`(${v.x.toFixed(2)}, ${v.y.toFixed(2)})`,info=v=>`|v| = ${len(v).toFixed(2)}, sudut = ${(ang(v)*180/Math.PI).toFixed(1)}°`;
+  const card=(title,col,...ls)=>`<div class="card" style="border-color:${col}"><b style="color:${col}">${title}</b><br>${ls.join('<br>')}</div>`;
+  const r=mode==2?sub(a,b):total(),L=len(a)*len(b),dp=a.x*b.x+a.y*b.y;
+  let h=card('A '+pr(a),'#ff5a82',info(a))+card('B '+pr(b),'#50aaff',info(b));
+  if(useC)h+=card('C '+pr(c),'#c878ff',info(c));
+  h+=card((mode==2?'Selisih ':'Resultan ')+pr(r),GREEN,info(r));
+  h+=card('Perkalian A dan B','#40e0d0','Dot = '+dp.toFixed(2),`Cross = ${(a.x*b.y-a.y*b.x).toFixed(2)} k`,`Sudut apit = ${(Math.acos(L>0?clamp(dp/L,-1,1):0)*180/Math.PI).toFixed(1)}°`);
+  if(mode==4)h+=card('Skalar k = '+k.toFixed(2),'orange','|kA| = '+len(mul(a,k)).toFixed(2));
+  if(mode==5){const ac=mul(r,1/MASS);h+=card(`Benda ${MASS.toFixed(1)} kg`,'#90ee90',`Posisi (${pos.x.toFixed(1)}, ${pos.y.toFixed(1)}) m`,`a = ${pr(ac)} m/s²`)}
+  if(mode==6)h+=card('Gerak parabola','orange',`v0 = ${len(v0()).toFixed(2)} m/s`,`Waktu = ${ptime.toFixed(2)} s`,'Tekan Tembak atau Spasi');
+  if(h!=lastCards)$('cards').innerHTML=lastCards=h;
+}
+function tick(now){
+  const dt=clamp((now-last)/1000,0,.05);last=now;t+=dt;
+  const d=devicePixelRatio||1;W=cv.clientWidth;H=cv.clientHeight;
+  if(cv.width!=Math.round(W*d)||cv.height!=Math.round(H*d)){cv.width=Math.round(W*d);cv.height=Math.round(H*d)}
+  g.setTransform(d,0,0,d,0,0);
+  S=clamp(Math.min(W/19,H/15),18,42)*(1+zoom*.1);ox=W/2;oy=H*.54;
+  update(dt);background();scene();panel();
+  $('k').value=k;$('kv').textContent='K = '+k.toFixed(2);
+  requestAnimationFrame(tick);
+}
+resetAll();ui();requestAnimationFrame(tick);
+</script>
+</body>
+</html>
